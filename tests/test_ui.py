@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import stat
+import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -48,7 +49,8 @@ def pump(until: object, timeout_ms: int = 5000) -> None:
 def test_token_file_is_private(tmp_path: Path) -> None:
     token = create_token(tmp_path)
     assert read_token(tmp_path) == token
-    assert stat.S_IMODE((tmp_path / "ws-token").stat().st_mode) == 0o600
+    if sys.platform != "win32":  # Windows ignore les bits Unix (ACL à la place)
+        assert stat.S_IMODE((tmp_path / "ws-token").stat().st_mode) == 0o600
     assert check_hello(hello(token), token)
     assert not check_hello(hello("faux"), token)
     assert not check_hello("pas du json", token)

@@ -14,6 +14,8 @@ from typing import Any
 
 import yaml
 
+from experts.core.system import SYSTEM
+
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
 COMPANIONS_DIR = PACKAGE_DIR / "companions"
 ASSETS_DIR = PACKAGE_DIR / "assets"
@@ -79,7 +81,7 @@ class CompanionSpec:
 
     @property
     def full_prompt(self) -> str:
-        return self.system_prompt.strip() + "\n" + COMMON_RULES
+        return self.system_prompt.strip() + "\n" + COMMON_RULES + SYSTEM.prompt_hint() + "\n"
 
     def validator_names_for(self, filename: str) -> list[str]:
         return [r.name for r in self.validators if r.applies_to(filename)]

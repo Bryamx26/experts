@@ -52,6 +52,8 @@ def create_token(data_dir: Path) -> str:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(token)
+    # Sous Windows, ces bits sont ignorés : le fichier est protégé par les droits (ACL) de
+    # %LOCALAPPDATA%, réservé à ton compte par défaut.
     path.chmod(0o600)
     return token
 

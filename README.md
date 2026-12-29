@@ -33,6 +33,33 @@ pip install -e ".[dev]"
 python -m experts --workspace ~/mon-projet
 ```
 
+Sous Windows (PowerShell), seule l'activation du venv change :
+
+```powershell
+python -m venv .venv; .venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+python -m experts --workspace $HOME\mon-projet
+```
+
+### Linux, macOS et Windows
+
+Experts détecte le système au démarrage (`experts/core/system.py`) et l'affiche
+(`Experts (qwen3.5:4b, Windows 11)`). Ce qui change selon le système :
+
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| Données (jeton, base RAG) | `~/.local/share/experts` (XDG) | `~/Library/Application Support/experts` | `%LOCALAPPDATA%\experts` |
+| Cache (schémas kubeconform) | `~/.cache/experts` | `~/Library/Caches/experts` | `%LOCALAPPDATA%\experts\cache` |
+| Raccourci global | Ctrl+Alt+E | Ctrl+Option+E | Win+Alt+E (Ctrl+Alt = AltGr en AZERTY) |
+| `run_command` | découpage POSIX | découpage POSIX | découpage Windows : les `\` des chemins sont gardés |
+
+Le modèle connaît aussi le système, pour proposer des commandes adaptées.
+`EXPERTS_HOTKEY` (format pynput, ex. `<ctrl>+<shift>+<f9>`) remplace le raccourci.
+Sous Windows, `run_command` n'a pas de shell : `dir`, `type` ou `cd` (commandes
+internes de cmd) ne marchent pas ; hadolint doit être dans le PATH sous le nom
+`hadolint.exe`. Les sorties des validateurs sont lues en UTF-8 et les fichiers en
+CRLF gardent leurs numéros de ligne.
+
 ### Compagnons et routeur (étape 3)
 
 Chaque expert est décrit dans `experts/companions/<nom>.yaml` : nom, personnage,
@@ -115,12 +142,13 @@ Petite fenêtre sans bordure, translucide, toujours au premier plan, rangée au
 bord droit de l'écran (déplaçable à la souris). L'expert change selon le fichier
 ouvert dans l'éditeur, son animation montre son humeur (étape 8) et une bulle
 résume la première erreur.
-Icône dans la zone de notification, raccourci global **Ctrl+Alt+E** pour
+Icône dans la zone de notification, raccourci global **Ctrl+Alt+E** (Win+Alt+E sous Windows) pour
 l'afficher ou la masquer (pynput ; indisponible sous Wayland strict).
 
 Liaison : la fenêtre écoute en WebSocket sur `127.0.0.1:8765`, chaque serveur LSP
 s'y connecte (et se reconnecte si tu relances la fenêtre). Un jeton aléatoire,
-stocké en `0600` dans `~/.local/share/experts/ws-token`, est exigé, et les
+stocké en `0600` dans `ws-token` du dossier de données (droits du compte sous
+Windows), est exigé, et les
 connexions venant d'un navigateur sont refusées : une page web ne peut pas
 piloter le compagnon.
 
@@ -184,7 +212,7 @@ python -m experts.index tldr ~/docs/tldr/pages/common
 python -m experts.index python ~/docs/python-3-docs-text
 ```
 
-La base est stockée dans `~/.local/share/experts/chroma` (`EXPERTS_DATA_DIR`).
+La base est stockée dans `chroma/` du dossier de données (`EXPERTS_DATA_DIR`).
 Réindexer un dossier remplace ses morceaux au lieu de les dupliquer.
 
 ### Option : modèle payant (désactivée par défaut)
@@ -205,7 +233,7 @@ fichiers de secrets (`.env`, `*.key`, `*.pem`, clés SSH…) sont refusés par
 (`EXPERTS_CLOUD_MODEL` pour changer).
 
 Variables d'environnement : `EXPERTS_UI_PORT`, `EXPERTS_FIM_MODEL`, `EXPERTS_EMBED_MODEL`, `EXPERTS_DATA_DIR`, `EXPERTS_BACKEND` (`ollama` ou `anthropic`), `EXPERTS_CLOUD_MODEL`, `EXPERTS_OLLAMA_HOST`, `EXPERTS_CHAT_MODEL`,
-`EXPERTS_SEARXNG_URL`, `EXPERTS_WORKSPACE`, `EXPERTS_TIMEOUT`.
+`EXPERTS_SEARXNG_URL`, `EXPERTS_WORKSPACE`, `EXPERTS_TIMEOUT`, `EXPERTS_HOTKEY`.
 
 ## Vérifications
 
@@ -215,13 +243,16 @@ ruff check . && ruff format --check .
 mypy experts tests
 ```
 
+La CI GitHub Actions (`.github/workflows/tests.yml`) lance ces vérifications sous
+Linux et Windows à chaque push et PR.
+
 ## Structure
 
 ```
 experts/
 ├── companions/   # python.yaml, docker.yaml, kubernetes.yaml
 ├── assets/       # SVG fixes + animations PNG par expert et état, sprites.json
-├── core/         # config, llm, agent, cloud, rag, companions, router, app
+├── core/         # config, system (OS), llm, agent, cloud, rag, companions, router, app
 ├── lsp/          # serveur pygls : diagnostics, code actions
 ├── tools/        # base.py, files.py, web_search.py, shell.py, validators.py
 └── ui/           # fenêtre PySide6, animations, arbre de comportement, WebSocket local

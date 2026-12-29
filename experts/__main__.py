@@ -11,6 +11,7 @@ from experts.core.app import Runtime, build_runtime, make_llm
 from experts.core.companions import CompanionSpec
 from experts.core.config import Settings
 from experts.core.llm import LLMError, ToolCall
+from experts.core.system import SYSTEM
 
 HELP = (
     "Commandes : /fichier <chemin> (choisit l'expert d'après le fichier), /expert <nom>, "
@@ -89,7 +90,7 @@ def main() -> None:
         return
     session = Session(runtime)
     model = settings.cloud_model if settings.backend == "anthropic" else settings.chat_model
-    print(f"Experts ({model}) — espace de travail : {settings.workspace}")
+    print(f"Experts ({model}, {SYSTEM.label}) — espace de travail : {settings.workspace}")
     print(HELP)
     if file:
         session.switch_for_file(file)

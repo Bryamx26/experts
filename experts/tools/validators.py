@@ -30,13 +30,14 @@ from typing import Literal
 
 import yaml
 
+from experts.core.system import SYSTEM
 from experts.tools.base import Tool, ToolError
 from experts.tools.files import resolve_inside
 
 Severity = Literal["error", "warning", "info"]
 TIMEOUT_S = 30.0
 # Schémas Kubernetes gardés en cache : plus rapide, et fonctionne hors ligne après le 1er passage.
-KUBECONFORM_CACHE = Path.home() / ".cache" / "experts" / "kubeconform"
+KUBECONFORM_CACHE = SYSTEM.cache_dir / "kubeconform"
 YAMLLINT_DEFAULT = "{extends: default, rules: {document-start: disable, line-length: {max: 120}}}"
 
 
@@ -63,7 +64,17 @@ class Validator:
 
 
 def _exec(argv: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(list(argv), cwd=cwd, capture_output=True, text=True, timeout=TIMEOUT_S, check=False)
+    # UTF-8 explicite : sans lui, Windows décode en cp1252 et les accents cassent (voire plantent).
+    return subprocess.run(
+        list(argv),
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=TIMEOUT_S,
+        check=False,
+    )
 
 
 # --- Localisation d'un chemin dans un fichier YAML -----------------------------------------
@@ -298,7 +309,9 @@ def validate_content(
     """
     with tempfile.TemporaryDirectory(prefix="experts-") as tmp:
         target = Path(tmp) / Path(filename).name
-        target.write_text(content, encoding="utf-8")
+        # newline="" : fins de ligne écrites telles quelles. Sinon, sous Windows, chaque \n de
+        # \r\n redevient \r\n et les validateurs comptent deux lignes au lieu d'une.
+        target.write_text(content, encoding="utf-8", newline="")
         return validate_path(target, validators)
 
 
