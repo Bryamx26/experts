@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from experts.core.system import SYSTEM
+
 Backend = Literal["ollama", "anthropic"]
 
 
@@ -33,7 +35,8 @@ class Settings:
     embed_model: str = "nomic-embed-text"
     fim_model: str = "qwen2.5-coder:1.5b"
     ui_port: int = 8765
-    data_dir: Path = field(default_factory=lambda: Path.home() / ".local" / "share" / "experts")
+    # Dossier propre au système : %LOCALAPPDATA%\experts, ~/Library/Application Support/experts…
+    data_dir: Path = field(default_factory=lambda: SYSTEM.data_dir)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -48,7 +51,5 @@ class Settings:
             embed_model=os.environ.get("EXPERTS_EMBED_MODEL", cls.embed_model),
             fim_model=os.environ.get("EXPERTS_FIM_MODEL", cls.fim_model),
             ui_port=int(os.environ.get("EXPERTS_UI_PORT", cls.ui_port)),
-            data_dir=Path(
-                os.environ.get("EXPERTS_DATA_DIR", Path.home() / ".local" / "share" / "experts")
-            ).expanduser(),
+            data_dir=Path(os.environ.get("EXPERTS_DATA_DIR", SYSTEM.data_dir)).expanduser(),
         )

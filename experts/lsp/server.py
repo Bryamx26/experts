@@ -120,7 +120,9 @@ class ExpertsServer(LanguageServer):
             self.text_document_publish_diagnostics(lsp.PublishDiagnosticsParams(uri=uri, diagnostics=[]))
             return
         self.emit({"type": "state", "state": "think"})
-        on_disk = path.is_file() and path.read_text(encoding="utf-8", errors="replace") == source
+        # Octets bruts : read_text convertirait \r\n en \n, et un fichier Windows ne serait
+        # jamais « identique ».
+        on_disk = path.is_file() and path.read_bytes().decode("utf-8", errors="replace") == source
         # Fichier identique au disque : on valide le vrai fichier pour profiter de la config du projet
         # (pyproject.toml, .hadolint.yaml…). Sinon, copie temporaire du texte en cours.
         found = await asyncio.to_thread(

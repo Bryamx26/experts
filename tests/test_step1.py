@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -112,8 +113,11 @@ def test_run_command_refused_does_not_execute(tmp_path: Path) -> None:
 
 def test_run_command_has_no_shell_injection(tmp_path: Path) -> None:
     registry = ToolRegistry([make_run_command(tmp_path, lambda argv: True)])
-    result = registry.call("run_command", {"command": "echo a; touch pirate.txt"})
-    assert "a; touch pirate.txt" in result  # passé tel quel à echo, pas interprété
+    # Python plutôt que echo, qui est une commande interne de cmd sous Windows.
+    script = "import sys; print(sys.argv[1:])"
+    command = f'"{sys.executable}" -c "{script}" a; touch pirate.txt'
+    result = registry.call("run_command", {"command": command})
+    assert "'a;', 'touch', 'pirate.txt'" in result  # passé tel quel, pas interprété
     assert not (tmp_path / "pirate.txt").exists()
 
 

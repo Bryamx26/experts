@@ -30,14 +30,19 @@ from typing import Literal
 
 import yaml
 
+from experts.core.system import SYSTEM
 from experts.tools.base import Tool, ToolError
 from experts.tools.files import resolve_inside
 
 Severity = Literal["error", "warning", "info"]
 TIMEOUT_S = 30.0
 # Schémas Kubernetes gardés en cache : plus rapide, et fonctionne hors ligne après le 1er passage.
-KUBECONFORM_CACHE = Path.home() / ".cache" / "experts" / "kubeconform"
-YAMLLINT_DEFAULT = "{extends: default, rules: {document-start: disable, line-length: {max: 120}}}"
+KUBECONFORM_CACHE = SYSTEM.cache_dir / "kubeconform"
+# new-lines désactivé : sous Windows, les fichiers en CRLF seraient tous signalés (et en LF
+# avec `type: platform`). Les fins de ligne relèvent de .gitattributes, pas d'une erreur YAML.
+YAMLLINT_DEFAULT = (
+    "{extends: default, rules: {document-start: disable, new-lines: disable, line-length: {max: 120}}}"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +68,17 @@ class Validator:
 
 
 def _exec(argv: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(list(argv), cwd=cwd, capture_output=True, text=True, timeout=TIMEOUT_S, check=False)
+    # UTF-8 explicite : sans lui, Windows décode en cp1252 et les accents cassent (voire plantent).
+    return subprocess.run(
+        list(argv),
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=TIMEOUT_S,
+        check=False,
+    )
 
 
 # --- Localisation d'un chemin dans un fichier YAML -----------------------------------------
@@ -203,6 +218,26 @@ def run_kubeconform(path: Path) -> list[Diagnostic]:
 
 _COMPOSE_LINE_RE = re.compile(r"\bL(?P<l>\d+)\.C(?P<c>\d+)|line (?P<l2>\d+)")
 _COMPOSE_PATH_RE = re.compile(r"validating .*?: (?P<path>[\w.\-]+) (?P<msg>.*)")
+# Selon la version, la clé en trop est dans le chemin (`services.web.imagee false schema`)
+# ou à la fin du message (`services.web additional properties 'imagee' not allowed`).
+_COMPOSE_EXTRA_RE = re.compile(r"[Aa]dditional propert(?:y|ies) '?(?P<key>[\w.\-]+)'?")
+
+
+def _yaml_error_line(path: Path) -> int | None:
+    """Ligne (1-based) de l'erreur de syntaxe YAML vue par PyYAML, ou None si le YAML est valide.
+
+    Plus fiable que le texte de docker compose, dont les numéros de ligne changent de base
+    (0 ou 1) selon la version de go-yaml.
+    """
+    try:
+        for _ in yaml.compose_all(path.read_text(encoding="utf-8")):
+            pass
+    except yaml.MarkedYAMLError as exc:
+        mark = exc.problem_mark or exc.context_mark
+        return mark.line + 1 if mark else 1
+    except yaml.YAMLError:
+        return 1
+    return None
 
 
 def run_compose(path: Path) -> list[Diagnostic]:
@@ -214,10 +249,15 @@ def run_compose(path: Path) -> list[Diagnostic]:
         return []
     msg = proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else "configuration invalide"
     line, col = 1, 1
-    if m := _COMPOSE_LINE_RE.search(msg):
+    if (yaml_line := _yaml_error_line(path)) is not None:
+        line = yaml_line
+    elif m := _COMPOSE_LINE_RE.search(msg):
         line, col = int(m["l"] or m["l2"]), int(m["c"] or 1)
     elif (m2 := _COMPOSE_PATH_RE.search(msg)) and (docs := _yaml_docs(path)):
-        line = _locate(docs[0], m2["path"].split("."))
+        keys = m2["path"].split(".")
+        if extra := _COMPOSE_EXTRA_RE.search(m2["msg"]):
+            keys.append(extra["key"])
+        line = _locate(docs[0], keys)
         msg = f"{m2['path']} : {m2['msg']}"
     return [Diagnostic(path.name, line, col, "error", "compose", msg, "docker compose")]
 
@@ -298,7 +338,9 @@ def validate_content(
     """
     with tempfile.TemporaryDirectory(prefix="experts-") as tmp:
         target = Path(tmp) / Path(filename).name
-        target.write_text(content, encoding="utf-8")
+        # newline="" : fins de ligne écrites telles quelles. Sinon, sous Windows, chaque \n de
+        # \r\n redevient \r\n et les validateurs comptent deux lignes au lieu d'une.
+        target.write_text(content, encoding="utf-8", newline="")
         return validate_path(target, validators)
 
 

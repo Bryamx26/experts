@@ -89,6 +89,41 @@ def test_kubeconform_points_to_exact_line(tmp_path: Path, monkeypatch: pytest.Mo
     assert [(d.line, d.source) for d in diags] == [(11, "kubeconform")]
 
 
+@pytest.mark.parametrize(
+    "stderr",
+    [
+        "validating /t/compose.yaml: services.web.imagee false schema",
+        "validating /t/compose.yaml: services.web additional properties 'imagee' not allowed",
+        "validating /t/compose.yaml: services.web Additional property imagee is not allowed",
+    ],
+)
+def test_compose_unknown_key_message_formats(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stderr: str
+) -> None:
+    """Le texte de docker compose change selon la version : la ligne doit rester la bonne."""
+    path = write(tmp_path, "compose.yaml", "services:\n  web:\n    image: nginx\n    imagee: nginx\n")
+
+    def fake_exec(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 1, stdout="", stderr=stderr)
+
+    monkeypatch.setattr(v, "_exec", fake_exec)
+    assert [d.line for d in v.run_compose(path)] == [4]
+
+
+def test_compose_yaml_error_uses_pyyaml_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Texte d'une version récente, aux lignes comptées à partir de 0.
+    stderr = (
+        "yaml: while parsing a block mapping at line 1, column 3: line 3, column 4: did not find expected key"
+    )
+    path = write(tmp_path, "compose.yaml", "services:\n  web:\n    image: nginx\n   ports: [80]\n")
+
+    def fake_exec(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 1, stdout="", stderr=stderr)
+
+    monkeypatch.setattr(v, "_exec", fake_exec)
+    assert [d.line for d in v.run_compose(path)] == [4]
+
+
 @needs("docker")
 def test_compose_unknown_key_line(tmp_path: Path) -> None:
     if subprocess.run(["docker", "compose", "version"], capture_output=True, check=False).returncode:

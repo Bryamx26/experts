@@ -13,11 +13,11 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from experts.core.bridge import create_token
 from experts.core.companions import load_companions
 from experts.core.config import Settings
+from experts.core.system import SYSTEM
 from experts.ui.bridge_server import BridgeServer
 from experts.ui.controller import Controller
 from experts.ui.window import CompanionWindow
 
-HOTKEY = "<ctrl>+<alt>+e"
 log = logging.getLogger("experts.ui")
 
 
@@ -36,7 +36,7 @@ def start_hotkey(relay: HotkeyRelay) -> None:
 
     def run() -> None:
         try:
-            with keyboard.GlobalHotKeys({HOTKEY: relay.triggered.emit}) as hk:
+            with keyboard.GlobalHotKeys({SYSTEM.hotkey: relay.triggered.emit}) as hk:
                 hk.join()
         except Exception as exc:
             log.warning("Raccourci global indisponible : %s", exc)
@@ -47,7 +47,7 @@ def start_hotkey(relay: HotkeyRelay) -> None:
 def build_tray(app: QApplication, window: CompanionWindow) -> QSystemTrayIcon:
     tray = QSystemTrayIcon(QIcon(str(window.current.sprites["idle"])), app)
     menu = QMenu()
-    toggle = QAction("Afficher / masquer (Ctrl+Alt+E)", menu)
+    toggle = QAction(f"Afficher / masquer ({SYSTEM.hotkey_label})", menu)
     toggle.triggered.connect(lambda: window.setVisible(not window.isVisible()))
     quit_action = QAction("Quitter", menu)
     quit_action.triggered.connect(app.quit)
@@ -64,6 +64,7 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     settings = Settings.from_env()
+    log.info("Système détecté : %s (données : %s)", SYSTEM.label, settings.data_dir)
     window = CompanionWindow(load_companions())
     try:
         bridge = BridgeServer(create_token(settings.data_dir), port=settings.ui_port)
