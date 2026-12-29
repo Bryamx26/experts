@@ -214,6 +214,26 @@ def run_kubeconform(path: Path) -> list[Diagnostic]:
 
 _COMPOSE_LINE_RE = re.compile(r"\bL(?P<l>\d+)\.C(?P<c>\d+)|line (?P<l2>\d+)")
 _COMPOSE_PATH_RE = re.compile(r"validating .*?: (?P<path>[\w.\-]+) (?P<msg>.*)")
+# Selon la version, la clé en trop est dans le chemin (`services.web.imagee false schema`)
+# ou à la fin du message (`services.web additional properties 'imagee' not allowed`).
+_COMPOSE_EXTRA_RE = re.compile(r"[Aa]dditional propert(?:y|ies) '?(?P<key>[\w.\-]+)'?")
+
+
+def _yaml_error_line(path: Path) -> int | None:
+    """Ligne (1-based) de l'erreur de syntaxe YAML vue par PyYAML, ou None si le YAML est valide.
+
+    Plus fiable que le texte de docker compose, dont les numéros de ligne changent de base
+    (0 ou 1) selon la version de go-yaml.
+    """
+    try:
+        for _ in yaml.compose_all(path.read_text(encoding="utf-8")):
+            pass
+    except yaml.MarkedYAMLError as exc:
+        mark = exc.problem_mark or exc.context_mark
+        return mark.line + 1 if mark else 1
+    except yaml.YAMLError:
+        return 1
+    return None
 
 
 def run_compose(path: Path) -> list[Diagnostic]:
@@ -225,10 +245,15 @@ def run_compose(path: Path) -> list[Diagnostic]:
         return []
     msg = proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else "configuration invalide"
     line, col = 1, 1
-    if m := _COMPOSE_LINE_RE.search(msg):
+    if (yaml_line := _yaml_error_line(path)) is not None:
+        line = yaml_line
+    elif m := _COMPOSE_LINE_RE.search(msg):
         line, col = int(m["l"] or m["l2"]), int(m["c"] or 1)
     elif (m2 := _COMPOSE_PATH_RE.search(msg)) and (docs := _yaml_docs(path)):
-        line = _locate(docs[0], m2["path"].split("."))
+        keys = m2["path"].split(".")
+        if extra := _COMPOSE_EXTRA_RE.search(m2["msg"]):
+            keys.append(extra["key"])
+        line = _locate(docs[0], keys)
         msg = f"{m2['path']} : {m2['msg']}"
     return [Diagnostic(path.name, line, col, "error", "compose", msg, "docker compose")]
 
