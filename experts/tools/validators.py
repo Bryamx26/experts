@@ -38,7 +38,11 @@ Severity = Literal["error", "warning", "info"]
 TIMEOUT_S = 30.0
 # Schémas Kubernetes gardés en cache : plus rapide, et fonctionne hors ligne après le 1er passage.
 KUBECONFORM_CACHE = SYSTEM.cache_dir / "kubeconform"
-YAMLLINT_DEFAULT = "{extends: default, rules: {document-start: disable, line-length: {max: 120}}}"
+# new-lines désactivé : sous Windows, les fichiers en CRLF seraient tous signalés (et en LF
+# avec `type: platform`). Les fins de ligne relèvent de .gitattributes, pas d'une erreur YAML.
+YAMLLINT_DEFAULT = (
+    "{extends: default, rules: {document-start: disable, new-lines: disable, line-length: {max: 120}}}"
+)
 
 
 @dataclass(frozen=True, slots=True)

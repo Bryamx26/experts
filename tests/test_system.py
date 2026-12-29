@@ -8,7 +8,7 @@ from pathlib import Path, PureWindowsPath
 import pytest
 
 from experts.core.system import SYSTEM, detect, os_name
-from experts.tools.validators import RUFF, validate_content
+from experts.tools.validators import RUFF, YAMLLINT, validate_content
 
 
 @pytest.mark.parametrize(
@@ -85,3 +85,9 @@ def test_crlf_content_keeps_line_numbers() -> None:
     # Avant la correction, Windows écrivait \r\r\n et ruff voyait la ligne 3 en ligne 5.
     found = validate_content("app.py", "x = 1\r\n\r\nimport os\r\n", [RUFF])
     assert [(d.code, d.line) for d in found] == [("F401", 3)]
+
+
+@pytest.mark.skipif(shutil.which("yamllint") is None, reason="yamllint absent")
+def test_yamllint_accepts_crlf() -> None:
+    found = validate_content("config.yaml", "a: 1\r\nb: 2\r\na: 3\r\n", [YAMLLINT])
+    assert [(d.line, d.code) for d in found] == [(3, "key-duplicates")]
